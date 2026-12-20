@@ -1,0 +1,34 @@
+<!-- Automatically rescale plotly charts to fit in their div. This is for the updated plotly css as of 2026-11. -->
+<script>
+  function resizePlotInDiv(plot) {
+    // Rescale plot div so that the whole plot is shown in correct aspect ratio.
+    svgContainer = plot?.querySelector('.svg-container');
+    const plotWidth = parseInt(svgContainer.style.width, 10);
+    const plotHeight = parseInt(svgContainer.style.height, 10);
+    const plotParent = plot.parentNode;
+    plotParent.style.width = '';
+    plotParent.style.height = '';
+    const plotParentWidth = plotParent.offsetWidth;
+    const scaleFactor = plotParentWidth / plotWidth;
+
+    plot.style.transform = `scale(${scaleFactor})`;
+    plot.style.transformOrigin = "0 0";
+    plotParent.style.overflow = "hidden"; // hide scrollbars
+
+    // scaling the plot causes excess space underneath so adjust outer div height to new scale.
+    defaultMarginBottom = 17.6;
+    plotParent.style.height = `${plotHeight * scaleFactor + defaultMarginBottom
+      }px`;
+  }
+
+  window.onload = function () {
+    const plotlyPlots = document.querySelectorAll(
+      ".plotly-graph-div.js-plotly-plot"
+    );
+    plotlyPlots.forEach(resizePlotInDiv);
+
+    window.addEventListener("resize", function () {
+      plotlyPlots.forEach(resizePlotInDiv);
+    });
+  };
+</script>
