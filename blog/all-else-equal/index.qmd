@@ -1,0 +1,6 @@
+---
+title: "What does it mean to hold all else equal?"
+date: 2026-12-20
+description: "An interactive guide to the interpretation of regression coefficients using the Frisch-Waugh-Lovell theorem."
+categories: ["metrics"]
+---

@@ -1,0 +1,1349 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <title>Frisch-Waugh-Lovell</title>
+  <style>
+    :root {
+      --bg: #282a36;
+      --bg2: #21222c;
+      --cur: #44475a;
+      --fg: #f8f8f2;
+      --mut: #6272a4;
+      --cy: #8be9fd;
+      --gr: #50fa7b;
+      --or: #ffb86c;
+      --pk: #ff79c6;
+      --pu: #bd93f9;
+      --rd: #ff5555;
+      --ye: #f1fa8c;
+      color-scheme: dark;
+      box-sizing: border-box;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px)
+    }
+
+    * {
+      box-sizing: border-box
+    }
+
+    html {
+      scroll-padding-top: env(safe-area-inset-top, 0px)
+    }
+
+    @media(pointer:coarse) {
+      html {
+        scroll-snap-type: y proximity
+      }
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font: 17px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Inter, sans-serif;
+      overflow-x: hidden
+    }
+
+    body::before,
+    body::after {
+      content: "";
+      position: fixed;
+      left: 0;
+      top: 0;
+      width: 60vmax;
+      height: 60vmax;
+      margin: -30vmax 0 0 -30vmax;
+      border-radius: 50%;
+      filter: blur(90px);
+      opacity: .22;
+      z-index: -1;
+      pointer-events: none;
+      will-change: transform
+    }
+
+    body::before {
+      background: radial-gradient(circle, var(--pu), transparent 70%);
+      transform: translate(var(--ax, 50vw), var(--ay, 50vh)) scale(var(--s1, 1))
+    }
+
+    body::after {
+      background: radial-gradient(circle, var(--pk), transparent 70%);
+      transform: translate(var(--bx, 50vw), var(--by, 50vh)) scale(var(--s2, 1))
+    }
+
+    #bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 20;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      padding: calc(10px + env(safe-area-inset-top, 0px)) 20px 10px;
+      background: rgba(33, 34, 44, .82);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--cur)
+    }
+
+    #prog {
+      position: absolute;
+      left: 0;
+      bottom: -1px;
+      height: 2px;
+      width: 0;
+      background: linear-gradient(90deg, var(--pu), var(--pk), var(--or))
+    }
+
+    .brand {
+      font-weight: 700;
+      letter-spacing: .3px
+    }
+
+    .brand b {
+      color: var(--pk)
+    }
+
+    button {
+      font: inherit;
+      color: var(--fg);
+      background: var(--cur);
+      border: 1px solid transparent;
+      border-radius: 999px;
+      padding: 6px 14px;
+      cursor: pointer;
+      transition: .25s
+    }
+
+    button:hover {
+      border-color: var(--pu);
+      transform: translateY(-1px)
+    }
+
+    button.on {
+      background: var(--pu);
+      color: var(--bg);
+      font-weight: 700
+    }
+
+    button.pri {
+      background: var(--gr);
+      color: var(--bg);
+      font-weight: 700
+    }
+
+    #dots {
+      position: fixed;
+      right: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      gap: 12px
+    }
+
+    #dots a {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--cur);
+      transition: .3s;
+      display: block
+    }
+
+    #dots a.on {
+      background: var(--pk);
+      transform: scale(1.5);
+      box-shadow: 0 0 12px var(--pk)
+    }
+
+    section {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 96px 6vw 48px;
+      scroll-snap-align: start
+    }
+
+    section[data-t="Start"] {
+      position: relative
+    }
+
+    .skip {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 14px;
+      text-align: center
+    }
+
+    .skip button {
+      background: none;
+      color: var(--mut);
+      font-size: .85rem;
+      padding: 4px 10px;
+      border: 0;
+      border-radius: 6px
+    }
+
+    .skip button:hover {
+      color: var(--fg);
+      text-decoration: underline;
+      transform: none
+    }
+
+    .wrap {
+      max-width: 1200px;
+      width: 100%;
+      display: grid;
+      grid-template-columns: 1fr 1.25fr;
+      gap: 44px;
+      align-items: center
+    }
+
+    .wrap.one {
+      grid-template-columns: 1fr;
+      text-align: center;
+      max-width: 860px
+    }
+
+    .wrap.wide {
+      max-width: 1320px;
+      gap: 18px
+    }
+
+    .rv {
+      opacity: 0;
+      transform: translateY(28px);
+      transition: opacity .8s, transform .8s cubic-bezier(.2, .7, .2, 1)
+    }
+
+    section.in .rv {
+      opacity: 1;
+      transform: none
+    }
+
+    section.in .rv:nth-child(2) {
+      transition-delay: .12s
+    }
+
+    section.in .rv:nth-child(3) {
+      transition-delay: .24s
+    }
+
+    section.in .rv:nth-child(4) {
+      transition-delay: .36s
+    }
+
+    h1 {
+      font-size: clamp(2.4rem, 6vw, 4.4rem);
+      line-height: 1.15;
+      padding-bottom: .15em;
+      margin: 0 0 8px;
+      background: linear-gradient(90deg, var(--pu), var(--pk), var(--or));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent
+    }
+
+    h2 {
+      font-size: clamp(1.6rem, 3vw, 2.3rem);
+      margin: 0 0 6px;
+      line-height: 1.15
+    }
+
+    .kick {
+      color: var(--cy);
+      font: 600 .8rem ui-monospace, monospace;
+      letter-spacing: 2px;
+      text-transform: uppercase
+    }
+
+    p {
+      margin: .6em 0
+    }
+
+    .mut {
+      color: var(--mut)
+    }
+
+    code,
+    .m {
+      font-family: ui-monospace, "JetBrains Mono", Menlo, monospace;
+      color: var(--or)
+    }
+
+    .card {
+      background: var(--bg2);
+      border: 1px solid var(--cur);
+      border-radius: 16px;
+      padding: 16px 18px;
+      margin: 14px 0;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, .25)
+    }
+
+    .wide .card {
+      text-align: left;
+      width: 100%;
+      margin: 6px 0
+    }
+
+    .wrap.one .card {
+      text-align: left
+    }
+
+    .chart {
+      background: var(--bg2);
+      border: 1px solid var(--cur);
+      border-radius: 18px;
+      padding: 8px;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, .35)
+    }
+
+    svg {
+      width: 100%;
+      height: auto;
+      display: block
+    }
+
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 8px 0
+    }
+
+    .row label {
+      min-width: 150px;
+      font-size: .92rem
+    }
+
+    .row output {
+      min-width: 78px;
+      text-align: right
+    }
+
+    input[type=range] {
+      flex: 1;
+      accent-color: var(--pk)
+    }
+
+    .pill {
+      padding: 1px 10px;
+      border-radius: 999px;
+      background: var(--cur);
+      font-size: .85rem
+    }
+
+    .pill:hidden {
+      display: none;
+    }
+
+    .cy {
+      color: var(--cy)
+    }
+
+    .gr {
+      color: var(--gr)
+    }
+
+    .pk {
+      color: var(--pk)
+    }
+
+    .or {
+      color: var(--or)
+    }
+
+    .pu {
+      color: var(--pu)
+    }
+
+    .ye {
+      color: var(--ye)
+    }
+
+    .meter {
+      height: 10px;
+      background: var(--cur);
+      border-radius: 9px;
+      overflow: hidden
+    }
+
+    .meter i {
+      display: block;
+      height: 100%;
+      background: linear-gradient(90deg, var(--rd), var(--or), var(--gr));
+      transition: width .4s
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: .95rem
+    }
+
+    td,
+    th {
+      padding: 5px 8px;
+      text-align: left;
+      border-bottom: 1px solid var(--cur)
+    }
+
+    .grid3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      text-align: left
+    }
+
+    .tri {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      width: 100%
+    }
+
+    .duo {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      width: 100%
+    }
+
+    .cap {
+      font-size: .92rem;
+      text-align: left;
+      margin: 0 0 6px;
+      min-height: 2.9em
+    }
+
+    @media(max-width:1000px) {
+
+      .tri,
+      .duo {
+        grid-template-columns: 1fr
+      }
+    }
+
+    @media(max-width:900px) {
+      .wrap {
+        grid-template-columns: 1fr;
+        gap: 20px
+      }
+
+      #dots {
+        display: none
+      }
+
+      .row label {
+        min-width: 105px
+      }
+
+      .brand {
+        display: none
+      }
+    }
+
+    @media(prefers-reduced-motion:reduce) {
+      * {
+        animation: none !important;
+        transition: none !important
+      }
+    }
+
+    math {
+      font-family: "STIX Two Math", "Cambria Math", "Latin Modern Math", "Noto Sans Math", math, serif;
+      font-size: 1.02em
+    }
+
+    .katex {
+      white-space: nowrap
+    }
+
+    .hid {
+      cursor: pointer;
+      border: 1px dashed var(--mut);
+      border-radius: 999px;
+      padding: 0 10px;
+      font-size: .85rem;
+      color: var(--cy);
+      transition: .2s;
+      white-space: nowrap
+    }
+
+    .hid:hover {
+      border-color: var(--cy);
+      background: rgba(139, 233, 253, .1)
+    }
+
+    .math {
+      display: flex;
+      font-size: 1rem;
+      background: rgba(98, 114, 164, .14);
+      border-left: 3px solid var(--pu);
+      padding: 6px 12px;
+      margin: 8px 0;
+      border-radius: 0 8px 8px 0;
+      color: var(--fg);
+      overflow-x: auto
+    }
+
+    .callout {
+      border: 1px solid var(--pk);
+      background: rgba(255, 121, 198, .08);
+      border-radius: 12px;
+      padding: 10px 14px;
+      margin: 10px 0;
+      font-size: .95rem
+    }
+
+    .row.sm {
+      margin: 2px 0;
+      gap: 8px
+    }
+
+    .row.sm label {
+      min-width: 84px;
+      font-size: .82rem
+    }
+
+    .row.sm output {
+      min-width: 64px;
+      font-size: .82rem
+    }
+
+    .pan button {
+      margin: 6px 0 0;
+      padding: 3px 12px;
+      font-size: .85rem
+    }
+
+    .cap {
+      min-height: 6em
+    }
+
+    .cap .math {
+      font-size: .92rem;
+      margin: 4px 0
+    }
+
+    /* top-bar controls */
+    #bar .ctl {
+      display: flex;
+      gap: 10px;
+      align-items: center
+    }
+
+    .nsel {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: .9rem;
+      color: var(--mut)
+    }
+
+    .nsel select {
+      font: inherit;
+      color: var(--fg);
+      background: var(--cur);
+      border: 1px solid transparent;
+      border-radius: 999px;
+      padding: 5px 10px;
+      cursor: pointer
+    }
+
+    .nsel select:hover,
+    .nsel select:focus-visible {
+      border-color: var(--pu);
+      outline: none
+    }
+
+    /* FWL by hand: sized and spaced like the other slides (scrolls if taller than the screen) */
+    section.fw {
+      padding: 96px 3vw 56px
+    }
+
+    .fw .wrap {
+      gap: 22px;
+      max-width: 1360px
+    }
+
+    .fwhead {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 20px;
+      text-align: left;
+      width: 100%
+    }
+
+    .fwctl {
+      text-align: right
+    }
+
+    .fwctl .row {
+      justify-content: flex-end;
+      margin: 0 0 6px
+    }
+
+    .fwctl .mut {
+      font-size: .95rem
+    }
+
+    .fwctl button {
+      padding: 2px 10px;
+      font-size: .8rem
+    }
+
+    .fw .tri {
+      gap: 18px;
+      grid-template-columns: repeat(3, minmax(0, 1fr))
+    }
+
+    .fw .cap {
+      min-height: 0;
+      margin: 0 0 10px;
+      display: flex;
+      align-items: center;
+      gap: 10px
+    }
+
+    .fw .cap b {
+      white-space: nowrap
+    }
+
+    .fw .cap .math {
+      flex: 1;
+      min-width: 0;
+      margin: 0;
+      padding: 6px 12px;
+      font-size: .92rem
+    }
+
+    .fw .pctl {
+      margin-top: 12px;
+      text-align: left
+    }
+
+    .fw .pctl button {
+      display: block;
+      margin: 8px auto 0
+    }
+
+    .fw .row.sm {
+      margin: 4px 0
+    }
+
+    .fw .row.sm label {
+      min-width: 118px;
+      white-space: nowrap;
+      text-align: left
+    }
+
+    .fw .row.sm output {
+      min-width: 64px
+    }
+
+    .fwbot {
+      display: grid;
+      grid-template-columns: 5fr 7fr;
+      gap: 18px;
+      width: 100%
+    }
+
+    .fw .card {
+      margin: 0
+    }
+
+    .dg {
+      display: flex;
+      gap: 10px;
+      margin: 8px 0;
+      font-size: .95rem;
+      line-height: 1.5;
+      text-wrap: pretty
+    }
+
+    .dg:first-child {
+      margin-top: 0
+    }
+
+    .dg:last-child {
+      margin-bottom: 0
+    }
+
+    .dg>span:first-child {
+      flex: none;
+      width: 1.1em;
+      font-weight: 700
+    }
+
+    .dg>span:last-child {
+      flex: 1 1 0;
+      min-width: 0
+    }
+
+    @media(max-width:720px) {
+
+      .fw .tri,
+      .fwbot {
+        grid-template-columns: 1fr
+      }
+
+      .fwhead {
+        flex-direction: column;
+        align-items: flex-start
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div id="bar">
+    <div class="brand">Frisch-Waugh-Lovell</div>
+    <div class="ctl"><span class="pill" id="sdl" hidden data-tpl>sample #{{k}}</span> <button id="newS" class="pri">🎲
+        New
+        sample</button>
+      <label class="nsel"><select id="nSel" aria-label="Number of houses drawn">
+          <option>20</option>
+          <option>40</option>
+          <option selected>80</option>
+          <option>150</option>
+          <option>300</option>
+        </select>houses</label>
+    </div>
+    <div id="prog"></div>
+  </div>
+  <nav id="dots"></nav>
+
+  <!-- ===================== 0 · START ===================== -->
+  <section data-t="Start">
+    <div class="wrap one">
+      <div class="rv">
+        <div class="kick">Frisch-Waugh-Lovell</div>
+        <h1>What does it mean to hold all else equal?</h1>
+        <p class="mut" style="font-size:1.12rem">We'll simulate house
+          prices from a known DGP, fit a
+          simple linear regression, observe omitted-variable bias and then find a multiple-regression coefficient using
+          the Frisch-Waugh-Lovell theorem. </p>
+      </div>
+      <div class="rv card">
+        <div class="kick">Our data generating process</div>
+        <p style="margin:.4em 0;font-size:.95rem">A made-up housing dataset, so we can compare every estimate with the
+          known truth:</p>
+        <div class="math">\[\text{Price}_i=\$30,000 +\$100 \cdot \text{SqFt}_{i}+ \$50,000 \cdot
+          \text{NumBeds}_{i}+\varepsilon_i,\qquad \varepsilon_i\sim\mathcal
+          N(0,15,000^2)\]</div>
+        <div id="dsinfo" data-tpl>
+          <p class="mut" style="margin:.3em 0 0;font-size:.9rem">
+          <p class="mut" style="margin:.5em 0 0;font-size:.9rem">{{n}} houses drawn: {{xmin}}–{{xmax}} sq ft. and 1–3
+            bedrooms.<br>
+            Bigger houses tend to have more bedrooms (r = {{r}})—hold that thought.</p>
+        </div>
+      </div>
+      <div class="rv mut">“New sample” redraws the data at any time, and the box beside it sets how many houses are
+        drawn. Scroll ↓</div>
+    </div>
+    <div class="rv skip"><button id="skipFwl">Skip to the FWL by hand demo →</button></div>
+  </section>
+
+  <!-- ===================== 1 · FIT BY HAND ===================== -->
+  <section data-t="By hand">
+    <div class="wrap">
+      <div>
+        <div class="rv kick">Module 1 · Simple regression</div>
+        <h2 class="rv">Regression by eye</h2>
+        <div class="rv">
+          <p>Suppose you want to know the relationship between price and square footage. Simple linear regression picks
+            the line that minimizes the sum of squared residuals.<br>Try
+            to find that line by adjusting the intercept and slope using the sliders. The <span class="or">orange
+              segments</span> show each residual.
+          <div class="row"><label>Height at mean \(x\)</label><input type="range" id="lv"><output id="o_lv"></output>
+          </div>
+          <div class="row"><label>Slope \(\beta\)</label><input type="range" id="sl"><output id="o_sl"></output></div>
+          <div class="card" id="fit_txt" data-tpl>
+            <p style="margin:0">Your line: \(\text{Price}={{a|tex}}{{s|texs}}\,\text{SqFt}\)
+              <!--#if showOls-->
+            <p style="margin:.4em 0 0">OLS: \(\text{Price}={{oa|tex}}{{ob|texs}}\,\text{SqFt}\),</p>
+            <!--#else--><br><span class="mut">OLS is hidden. Try to find it by eye.
+            </span><!--/if-->
+          </div>
+          <div class="meter"><i id="mt"></i></div>
+          <div class="mut" style="font-size:.85rem;margin-top:4px">Your RSS relative to the minimum</div>
+          <div class="row" style="margin-top:14px"><button id="b_res" class="on">Residuals</button><button
+              id="b_ols">Reveal OLS</button><button id="b_snap" class="pri">Snap to OLS</button></div>
+        </div>
+      </div>
+      <div class="rv chart"><svg id="c2" viewBox="0 0 640 420"></svg></div>
+    </div>
+  </section>
+
+  <!-- ===================== 2 · INTERPRET ===================== -->
+  <section data-t="Interpret">
+    <div class="wrap">
+      <div>
+        <div class="rv kick">Module 1 · Reading the output</div>
+        <h2 class="rv">How does it fit?</h2>
+        <div class="rv">
+          <div class="card" id="int_txt" data-tpl>
+            Here are a few things to keep in mind when interpreting the coefficients of a simple linear regression.
+            <p><b class="pk">The intercept \(\hat\alpha={{a|tex}}\) is not relevant by default.</b> Remember that the
+              smallest
+              possible house in our DGP is {{xmin}} square feet, so our line's
+              value for an empty lot (a house with zero square feet) is a big extrapolation. If we wanted the
+              intercept to be relevant, we could center our data around a meaningful point, like the mean square
+              footage in our sample. That's what you were adjusting in the previous slide.</p>
+            <p><b class="gr">The slope \(\hat\beta = {{b|tex}}\) is not causal.</b> It is just an observation about the
+              data. Here, a house being 100 square feet larger is associated with it being {{b100}} more
+              expensive. It doesn't tell us why.</span></p>
+            <span class="mut">Spoiler: we know that in the DGP, the true effect of square footage, holding bedrooms
+              fixed, is just {{T1}} not {{b}}.</span></p>
+          </div><button id="b_ext" data-off="Extend axis to 0 sq ft" data-on="Zoom back to the data">Extend axis to 0 sq
+            ft</button>
+        </div>
+      </div>
+      <div class="rv chart"><svg id="c3" viewBox="0 0 640 420"></svg></div>
+    </div>
+  </section>
+
+  <!-- ===================== 3 · OMITTED-VARIABLE BIAS ===================== -->
+  <section data-t="Confounding">
+    <div class="wrap">
+      <div>
+        <div class="rv kick">Module 2 · Omitted-variable bias</div>
+        <h2 class="rv">We're out of control(s)</h2>
+        <div class="rv">
+          <div class="card" id="cf_txt" data-tpl>
+            <p>The slope from the simple linear regression overstates the true effect of square-footage on price because
+              of omitted variable bias. The number of bedrooms is correlated to both square-footage and price but wasn't
+              controlled for.</p>
+
+            <p>Here is the same price vs square footage plot, but
+              coloured by the number of bedrooms (<span class="cy">1</span>, <span class="ye">2</span>, <span
+                class="pk">3</span>).
+              Bigger houses have more
+              bedrooms (\(r={{r}}\)), so the naive line is steeper than the fit for any single colour.</p>
+            <p class="mut"><!--#if grp-->Within each group we get the following slopes: {{slopes}} per sq ft (true
+              {{T1}}). The vertical gap
+              between the lines is the effect of increasing the number of bedrooms while holding square footage fixed,
+              about {{b2}} (true {{T2}}). </p>
+
+            <p class="mut">These estimates are a lot closer to the true values from the DGP, but
+              partitioning reduces the sample size of each regression, throwing away useful data and increasing standard
+              errors. Multiple linear regression is more clever.<!--#else-->One thing we could try is
+              partitioning the
+              data by number of
+              bedrooms, and then fitting a simple linear regression within each group. <!--/if--></p>
+          </div><button id="b_grp">Fit within bedroom groups</button>
+        </div>
+      </div>
+      <div class="rv chart"><svg id="c4" viewBox="0 0 640 420"></svg></div>
+    </div>
+  </section>
+
+  <!-- ===================== 3b · THE IDEA ===================== -->
+  <section data-t="The idea">
+    <div class="wrap one">
+      <div class="rv">
+        <div class="kick">Module 3 · Multiple regression</div>
+        <h2>Multiple regression holds all else equal without partitioning</h2>
+        <p class="">In \(y=\alpha+\beta_x x+\beta_z z+\varepsilon\), we know that \(\beta = (X'X)^{-1}X'y\), but how
+          does that hold all else equal?
+          The Frisch–Waugh–Lovell theorem shows how to get each coefficient using three simple regressions over the
+          entire dataset.</p>
+      </div>
+      <div class="rv grid3">
+        <div class="card">
+          <b class="cy">① Clean \(x\)</b>
+          <p>Regress \(x\) on \(z\). The residuals \(\tilde x\) are the part of \(x\) that is unrelated to \(z\).</p>
+          <div class="math">\[x_i=a_1+b_1 z_i+\tilde x_i\]</div>
+        </div>
+        <div class="card">
+          <b class="cy">② Clean \(y\)</b>
+          <p>Regress \(y\) on \(z\). The residuals \(\tilde y\) are the part of \(y\) that is unrelated to \(z\).</p>
+          <div class="math">\[y_i=a_2+b_2 z_i+\tilde y_i\]</div>
+        </div>
+        <div class="card">
+          <b class="gr">③ Regress residuals</b>
+          <p>Regress \(\tilde y\) on \(\tilde x\). The coefficient in this regression is the effect of a unit increase
+            in
+            the component of \(x\) that is
+            unexplained by \(z\) on the component of \(y\) that is unexplained by \(z\).</p>
+          <div class="math">\[\tilde y_i=\hat\beta_x\,\tilde x_i+e_i\]</div>
+        </div>
+      </div>
+      <div class="rv">The coefficient from ③ is exactly the multiple-regression coefficient \(\hat\beta_x\). The effect
+        of \(x\) on \(y\) holding \(z\) constant is precisely the effect of \(\tilde x\) on \(\tilde y\).</div>
+      <div class="rv mut">Next: do it by hand on the housing data, and break each step to see what it does. Scroll ↓
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 4 · FWL BY HAND ===================== -->
+  <section data-t="FWL" class="fw">
+    <div class="wrap one wide">
+      <div class="rv fwhead">
+        <div>
+          <div class="kick">Module 3 · Frisch–Waugh–Lovell, by hand</div>
+          <h2>How does each step affect the final estimate?</h2>
+        </div>
+        <div class="fwctl">
+          <div class="row"><span class="mut">Coefficient on</span>
+            <div class="fsel" style="display:flex;gap:6px"></div><button id="b_rst">Reset</button>
+          </div>
+          <div class="mut" id="fw_leg" data-tpl>Here \(x\) = {{lf}}, \(z\) = {{lo}}, \(y\) = price.</div>
+        </div>
+      </div>
+      <div class="rv tri">
+        <div class="pan">
+          <div class="cap" id="cap1" data-tpl><b class="cy">① \(x\) on \(z\)</b>
+            <div class="math">\[x_i={{a|tex}}{{s|texs}}\,z_i+\tilde x_i\]</div>
+          </div>
+          <div class="chart"><svg id="c5a" viewBox="0 0 480 250"></svg></div>
+          <div class="pctl">
+            <div class="row sm"><label>slope</label><input type="range" id="s1"><output id="os1"></output></div>
+            <div class="row sm"><label>height at mean \(z\)</label><input type="range" id="l1"><output
+                id="ol1"></output></div>
+            <button data-snap="1">Snap to OLS</button>
+          </div>
+        </div>
+        <div class="pan">
+          <div class="cap" id="cap2" data-tpl><b class="cy">② \(y\) on \(z\)</b>
+            <div class="math">\[y_i={{a|tex}}{{s|texs}}\,z_i+\tilde y_i\]</div>
+          </div>
+          <div class="chart"><svg id="c5b" viewBox="0 0 480 250"></svg></div>
+          <div class="pctl">
+            <div class="row sm"><label>slope</label><input type="range" id="s2"><output id="os2"></output></div>
+            <div class="row sm"><label>height at mean \(z\)</label><input type="range" id="l2"><output
+                id="ol2"></output></div>
+            <button data-snap="2">Snap to OLS</button>
+          </div>
+        </div>
+        <div class="pan">
+          <div class="cap" id="cap3" data-tpl><b class="gr">③ \(\tilde y\) on \(\tilde x\)</b>
+            <div class="math">\[\tilde y_i={{a|tex}}{{s|texs}}\,\tilde x_i+e_i\]</div>
+          </div>
+          <div class="chart"><svg id="c5c" viewBox="0 0 480 250"></svg></div>
+          <div class="pctl">
+            <div class="row sm"><label>slope</label><input type="range" id="s3"><output id="os3"></output></div>
+            <div class="row sm"><label>height at mean \(\tilde x\)</label><input type="range" id="l3"><output
+                id="ol3"></output></div>
+            <button data-snap="3">Snap to OLS</button>
+          </div>
+        </div>
+      </div>
+      <div class="rv fwbot">
+        <div class="card" id="fw_txt" data-tpl>
+          <table>
+            <tr>
+              <td>Your ③ slope</td>
+              <td class="pk m">{{s3}}</td>
+            </tr>
+            <tr>
+              <td>OLS slope on <i>your</i> residuals</td>
+              <td class="gr m">{{o3b}}</td>
+            </tr>
+            <tr>
+              <td>Correct FWL = MLR \(\hat\beta\)</td>
+              <td class="gr m"><!--#if rv-->{{Fb}}<!--#else--><span class="hid" data-rv="1">👁 click to
+                  reveal</span><!--/if--></td>
+            </tr>
+            <tr>
+              <td>True \(\beta\) in the recipe</td>
+              <td class="cy m"><!--#if rv-->{{Tb}}<!--#else--><span class="hid" data-rv="1">👁 click to
+                  reveal</span><!--/if--></td>
+            </tr>
+            <tr>
+              <td>\(\mathrm{corr}(\tilde x,z)\) from your ①</td>
+              <td class="m">{{cz}}</td>
+            </tr>
+            <tr>
+              <td>\(\mathrm{SE}\) of ③ slope, your ②</td>
+              <td class="m">{{se3}}</td>
+            </tr>
+            <tr>
+              <td>\(\mathrm{SE}\) of ③ slope, perfect ②</td>
+              <td class="m">{{seP}}</td>
+            </tr>
+          </table>
+        </div>
+        <div class="card" id="fw_steps" data-tpl>
+          <!--#each steps-->
+          <div class="dg"><span class="{{cls}}">{{mk}}</span><span>{{txt}}</span></div><!--/each-->
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 5 · FWL = MLR ===================== -->
+  <section data-t="FWL = MLR">
+    <div class="wrap one wide">
+      <div class="rv">
+        <div class="kick">Module 3 · Conclusion</div>
+        <h2>Two roads to one coefficient</h2>
+      </div>
+      <div class="rv tri">
+        <div class="pan">
+          <div class="cap" id="cap4" data-tpl><b class="gr">Road 1 · FWL</b>
+            <div class="math">\[\tilde y_i={{fb|tex}}\,\tilde x_i+e_i\]</div>
+          </div>
+          <div class="chart"><svg id="c6a" viewBox="0 0 480 360"></svg></div>
+        </div>
+        <div class="pan">
+          <div class="cap" id="cap5" data-tpl><b class="pu">Road 2 · MLR \(\quad (\beta = (X'X)^{-1}X'y)\)</b>
+            <div class="math">\[\text{price}_i={{a0|tex}}{{b1|texs}}\,\text{SqFt}_i{{b2|texs}}\,\text{NumBeds}_i\]</div>
+          </div>
+          <div class="chart"><svg id="c6b" viewBox="0 0 480 360"></svg></div>
+        </div>
+        <div class="pan">
+          <div class="cap" id="cap6"><b class="or">Not MLR · three regressions</b>
+            <div class="math">\[\text{price}_i=\alpha_k+\beta_k\,\text{SqFt}_i,\quad k=1,2,3\]</div>
+          </div>
+          <div class="chart"><svg id="c6c" viewBox="0 0 480 360"></svg></div>
+        </div>
+      </div>
+      <div class="rv duo">
+        <div class="card" id="cmp_txt" data-tpl>
+          <table>
+            <tr>
+              <th>Bedrooms \(k\)</th>
+              <th>\(n_k\)</th>
+              <th>\(\hat\beta_k\) ($/sq ft)</th>
+            </tr>
+            <!--#each groups-->
+            <tr>
+              <td><span style="color:{{color}}">●</span> {{k}}</td>
+              <td>{{n}}</td>
+              <td class="m">{{b}}</td>
+            </tr><!--/each-->
+            <tr>
+              <td colspan="2">FWL slope</td>
+              <td class="gr m">{{fwl}}</td>
+            </tr>
+            <tr>
+              <td colspan="2">MLR \(\hat\beta_1\)</td>
+              <td class="pu m">{{mlr}}</td>
+            </tr>
+            <tr>
+              <td colspan="2">True \(\beta_1\)</td>
+              <td class="cy m">{{T1}}</td>
+            </tr>
+          </table>
+        </div>
+        <div class="card" id="cmp_math" data-tpl>
+          <p style="margin-top:0"><b>Multiple linear regression is not several regressions glued together.</b> Separate
+            fits give each group its
+            own slope and level using only that group’s {{ns}} houses, so they are noisy and disagree with each
+            other. MLR
+            imposes one common slope and finds it from the within-bedroom variation in size.
+          </p>
+          <p>For each independent variable, the exact same MLR coefficient can be recovered from the FWL procedure.
+            Frisch-Waugh-Lovell gives a clearer intuition for how MLR is able to hold all else constant without wasting
+            data. <b>When we say that multiple regression holds all else equal, we mean that we're considering the
+              effect of that independent variable residualised with respect to the other independent variables</b></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 6 · ALL ELSE EQUAL ===================== -->
+  <section data-t="All else equal">
+    <div class="wrap">
+      <div>
+        <div class="rv kick">Module 4 · Interpretation</div>
+        <h2 class="rv">What's your prediction?</h2>
+        <div class="rv">
+          <div class="row"><label>Square footage</label><input type="range" id="v1"><output id="o_v1"></output></div>
+          <div class="row"><label>Bedrooms</label><input type="range" id="v2"><output id="o_v2"></output></div>
+          <div class="card" id="ae_txt" data-tpl>
+            <div class="math">\[\text{Price}={{a0|tex}}{{b1|texs}}\,\text{SqFt}{{b2|texs}}\,\text{NumBeds}\]</div>
+            <p style="font-size:1.05rem;margin:.3em 0">Prediction for this house: <b class="ye">{{p}}</b></p>
+            <p style="font-size:.92rem;margin:.4em 0"><b class="gr">Square footage: {{b1}} per sq ft.</b> Strip out
+              whatever bedrooms
+              can predict for both size and price, and compare what is left. A house 100 sq ft bigger than is
+              typical for its number of bedrooms costs about {{b100}} more.</p>
+            <p style="font-size:.92rem;margin:.4em 0"><b class="cy">Bedrooms: {{b2}} per bedroom.</b> Strip out whatever
+              size can predict for the number of bedrooms and the price. A house with one more bedroom than its size
+              would suggest
+              costs about {{b2}} more.</p>
+            <p style="font-size:.92rem;margin:.4em 0" class="mut">That is, “all else equal”.
+            </p>
+            <table>
+              <tr>
+                <th></th>
+                <th>True</th>
+                <th>Estimate (±)</th>
+                <th>Covers truth?</th>
+              </tr>
+              <tr>
+                <td>Per sq ft</td>
+                <td>{{T1}}</td>
+                <td>{{b1}} ± {{ci1}}</td>
+                <td>{{ok1}}</td>
+              </tr>
+              <tr>
+                <td>Per bedroom</td>
+                <td>{{T2}}</td>
+                <td>{{b2}} ± {{ci2}}</td>
+                <td>{{ok2}}</td>
+              </tr>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="rv chart"><svg id="c7" viewBox="0 0 640 420"></svg></div>
+    </div>
+  </section>
+
+  <script>
+    const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+    /* ===== CONFIG: variable names, units, true parameters, chart labels (edit freely) ===== */
+    const N = { y: ['Price', '$'], x1: ['Square footage', 'sq ft'], x2: ['Bedrooms', 'count'] };   // [name, unit]
+    let n = 80; const T = { a: 30000, b1: 100, b2: 50000, s: 15000 };                                    // true parameters, sample size
+    const LBL = {                                                                       // text drawn inside the charts
+      meanPt: '(x̄, ȳ) = μ̂', interceptPt: 'α̂ = {a}', plusSd: '+{sd} sq ft → +{eff}',
+      byBeds: ' · colour = bedrooms', aeLegend: ' · colour/lines = 1, 2, 3 bedrooms',
+      fwlX: 'x̃ (your residuals from ①)', fwlY: 'ỹ (your residuals from ②)',
+      zAxis: 'z: {name} ({unit})', xAxis: 'x: {name} ({unit})', yPrefix: 'y: ',
+      cmpX: 'x̃ = sqft residual (given beds)', cmpY: 'ỹ = price residual'
+    };
+    const lab = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]);
+    /* ===== templates: blocks marked data-tpl in the HTML are captured here, then re-filled with live values ===== */
+    const TPL = {}; $$('[data-tpl]').forEach(e => { TPL[e.id] = e.innerHTML; e.innerHTML = '' });
+    /* TeX -> native MathML (KaTeX, mathml-only: no CSS or fonts needed) */
+    const un = t => t.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'), km = (t, d) => { try { return katex.renderToString(un(t), { output: 'mathml', displayMode: d, throwOnError: false, strict: false }) } catch (e) { return t } },
+      tex = h => window.katex ? h.replace(/\\\[([\s\S]+?)\\\]/g, (m, t) => km(t, true)).replace(/\\\(([\s\S]+?)\\\)/g, (m, t) => km(t, false)) : h;
+    $$('section').forEach(e => { e.innerHTML = tex(e.innerHTML) });
+    const g3 = v => +v.toPrecision(3);
+    const fm = v => { const a = Math.abs(v); return a >= 100 ? Math.round(v).toLocaleString('en-US') : a >= 10 ? v.toFixed(1) : a >= 1 ? v.toFixed(2) : v.toFixed(3) };
+    const usd = v => (v < 0 ? '−$' : '$') + Math.round(Math.abs(v)).toLocaleString('en-US'), ps = v => (v < 0 ? '−$' : '$') + Math.abs(v).toFixed(1);
+    const mean = a => a.reduce((s, v) => s + v, 0) / a.length, sdv = a => Math.sqrt(a.reduce((s, v) => s + (v - mean(a)) ** 2, 0) / (a.length - 1));
+    function ols(x, y) { const mx = mean(x), my = mean(y); let sxy = 0, sxx = 0; x.forEach((v, i) => { sxy += (v - mx) * (y[i] - my); sxx += (v - mx) ** 2 }); const b = sxy / sxx, a = my - b * mx, res = y.map((v, i) => v - a - b * x[i]); const sse = res.reduce((s, r) => s + r * r, 0), sst = y.reduce((s, v) => s + (v - my) ** 2, 0); return { a, b, res, sse, sst, r2: 1 - sse / sst, mx, my } }
+    function mlr(x1, x2, y) {
+      const X = y.map((_, i) => [1, x1[i], x2[i]]), M = [0, 1, 2].map(i => [...[0, 1, 2].map(j => X.reduce((s, r) => s + r[i] * r[j], 0)), X.reduce((s, r, k) => s + r[i] * y[k], 0)]);
+      for (let i = 0; i < 3; i++) { let p = i; for (let r = i + 1; r < 3; r++)if (Math.abs(M[r][i]) > Math.abs(M[p][i])) p = r;[M[i], M[p]] = [M[p], M[i]]; for (let r = 0; r < 3; r++)if (r != i) { const k = M[r][i] / M[i][i]; for (let j = i; j < 4; j++)M[r][j] -= k * M[i][j] } } return M.map((r, i) => r[3] / r[i])
+    }
+    function rng(s) { const u = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }; return () => Math.sqrt(-2 * Math.log(u() + 1e-12)) * Math.cos(2 * Math.PI * u()) }
+    const C = { cy: '#8be9fd', gr: '#50fa7b', or: '#ffb86c', pk: '#ff79c6', pu: '#bd93f9', ye: '#f1fa8c', mut: '#6272a4', cur: '#44475a', fg: '#f8f8f2' };
+    const L = k => N[k][0], U = k => N[k][1];
+    let seed = 42, foc = 1, ext = false, grp = false, showOls = false, showRes = true, S;
+    function build() {
+      const g = rng(seed), x1 = [], x2 = [], y = [];
+      for (let i = 0; i < n; i++) { const s = Math.round(Math.min(3500, Math.max(700, 1800 + 450 * g())) / 10) * 10, b = Math.max(1, Math.min(3, Math.round(s / 900 + .45 * g()))); x1.push(s); x2.push(b); y.push(T.b1 * s + T.b2 * b + T.a + T.s * g()) }
+      const fw = i => { const o = i == 1 ? x2 : x1, x = i == 1 ? x1 : x2, rx = ols(o, x), ry = ols(o, y), fin = ols(rx.res, ry.res); return { o, x, rx, ry, fin, b: fin.b } };
+      const f1 = fw(1), f2 = fw(2), my = mean(y), [a0, b1, b2] = mlr(x1, x2, y), sse = y.reduce((s, v, i) => s + (v - a0 - b1 * x1[i] - b2 * x2[i]) ** 2, 0), sst = y.reduce((s, v) => s + (v - my) ** 2, 0), sig = Math.sqrt(sse / (n - 3)), sq = a => a.reduce((s, v) => s + v * v, 0);
+      const q = [...x1].sort((a, b) => a - b), t1 = q[Math.floor(n / 3)], t2 = q[Math.floor(2 * n / 3)];
+      S = {
+        y, x1, x2, simple: ols(x1, y), f: [null, f1, f2], b1, b2, a0, m1: mean(x1), my, sig, se: [0, sig / Math.sqrt(sq(f1.rx.res)), sig / Math.sqrt(sq(f2.rx.res))], r: ols(x1, x2).b * sdv(x1) / sdv(x2),
+        grp: x1.map(v => v < t1 ? 0 : v < t2 ? 1 : 2), gc: [C.cy, C.ye, C.pk]
+      }
+    }
+    const dom = (a, p = .08, z = false) => { let lo = Math.min(...a, ...(z ? [0] : [])), hi = Math.max(...a, ...(z ? [0] : [])), d = (hi - lo) * p || 1; return [lo - d, hi + d] };
+    function ticks(a, b) { const r = (b - a) / 5, m = 10 ** Math.floor(Math.log10(r)), k = [1, 2, 5, 10].find(z => z * m >= r) * m, o = []; for (let v = Math.ceil(a / k) * k; v <= b; v += k)o.push(+v.toFixed(6)); return o }
+    const tf = v => Math.abs(v) >= 1000 ? +(v / 1000).toFixed(2) + 'k' : fm(v), lerp = (a, b, k) => a + (b - a) * k;
+    const pts = (x, y) => x.map((v, i) => [v, y[i]]);
+    class Chart {
+      constructor(el) { this.el = el; this.W = el.viewBox.baseVal.width; this.H = el.viewBox.baseVal.height; this.id = 'cp' + Math.random().toString(36).slice(2, 7); this.cur = null; this.raf = 0 }
+      set(n, instant) {
+        cancelAnimationFrame(this.raf); if (!this.cur || instant) { this.cur = n; return this.draw(n) }
+        const f = this.cur, t0 = performance.now(), go = t => {
+          let k = Math.min(1, (t - t0) / 650); k = k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+          const m = {
+            ...n, xd: n.xd.map((v, i) => lerp(f.xd[i], v, k)), yd: n.yd.map((v, i) => lerp(f.yd[i], v, k)),
+            pts: n.pts.length == f.pts.length ? n.pts.map((p, i) => [lerp(f.pts[i][0], p[0], k), lerp(f.pts[i][1], p[1], k)]) : n.pts,
+            lines: (n.lines || []).map((l, i) => { const o = f.lines && f.lines[i]; return o ? { ...l, a: lerp(o.a, l.a, k), b: lerp(o.b, l.b, k), x0: l.x0 == null ? null : lerp(o.x0 ?? l.x0, l.x0, k), x1: l.x1 == null ? null : lerp(o.x1 ?? l.x1, l.x1, k) } : l })
+          };
+          this.cur = m; this.draw(m); if (k < 1) this.raf = requestAnimationFrame(go); else this.cur = n
+        }; go(t0)
+      }
+      draw(s) {
+        const W = this.W, H = this.H, l = 62, r = 16, t = 14, b = 48, [x0, x1] = s.xd, [y0, y1] = s.yd, X = v => l + (v - x0) / (x1 - x0) * (W - l - r), Y = v => H - b - (v - y0) / (y1 - y0) * (H - t - b); let o = `<defs><clipPath id="${this.id}"><rect x="${l}" y="${t}" width="${W - l - r}" height="${H - t - b}"/></clipPath></defs>`;
+        ticks(x0, x1).filter(v => !s.xi || Number.isInteger(v)).forEach(v => o += `<line x1="${X(v)}" x2="${X(v)}" y1="${t}" y2="${H - b}" stroke="${C.cur}" opacity=".45"/><text x="${X(v)}" y="${H - b + 18}" fill="${C.mut}" font-size="12" text-anchor="middle">${tf(v)}</text>`);
+        ticks(y0, y1).filter(v => !s.yi || Number.isInteger(v)).forEach(v => o += `<line y1="${Y(v)}" y2="${Y(v)}" x1="${l}" x2="${W - r}" stroke="${C.cur}" opacity=".45"/><text x="${l - 8}" y="${Y(v) + 4}" fill="${C.mut}" font-size="12" text-anchor="end">${tf(v)}</text>`);
+        if (s.zero) { if (x0 < 0 && x1 > 0) o += `<line x1="${X(0)}" x2="${X(0)}" y1="${t}" y2="${H - b}" stroke="${C.mut}"/>`; if (y0 < 0 && y1 > 0) o += `<line y1="${Y(0)}" y2="${Y(0)}" x1="${l}" x2="${W - r}" stroke="${C.mut}"/>` }
+        o += `<text x="${(l + W - r) / 2}" y="${H - 8}" fill="${C.fg}" font-size="14" text-anchor="middle">${s.xl}</text><text transform="translate(15 ${(t + H - b) / 2}) rotate(-90)" fill="${C.fg}" font-size="14" text-anchor="middle">${s.yl}</text><g clip-path="url(#${this.id})">`;
+        const L0 = s.lines && s.lines[0];
+        if (s.resid && L0) s.pts.forEach(p => o += `<line x1="${X(p[0])}" x2="${X(p[0])}" y1="${Y(p[1])}" y2="${Y(L0.a + L0.b * p[0])}" stroke="${C.or}" stroke-width="2" opacity=".75"/>`);
+        (s.lines || []).forEach(q => { const a = q.x0 ?? x0, c = q.x1 ?? x1; o += `<line x1="${X(a)}" y1="${Y(q.a + q.b * a)}" x2="${X(c)}" y2="${Y(q.a + q.b * c)}" stroke="${q.c}" stroke-width="3.2" stroke-linecap="round" ${q.d ? 'stroke-dasharray="8 6"' : ''}/>` });
+        s.pts.forEach((p, i) => o += `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="${s.pts.length > 150 ? 3.2 : s.pts.length > 100 ? 4 : 5}" fill="${(s.cols && s.cols[i]) || C.pu}" fill-opacity="${s.po ?? .85}" stroke="#282a36" stroke-width="1"/>`);
+        o += '</g>'; (s.marks || []).forEach(m => { o += `<circle cx="${X(m.x)}" cy="${Y(m.y)}" r="${m.r || 7}" fill="${m.c}" stroke="#282a36" stroke-width="2"/><text x="${Math.min(X(m.x) + (m.dx ?? 12), W - 150)}" y="${Y(m.y) - (m.dy ?? 10)}" fill="${m.c}" font-size="13" font-weight="700">${m.t}</text>` });
+        this.el.innerHTML = o
+      }
+    }
+    const ch = {};['c2', 'c3', 'c4', 'c5a', 'c5b', 'c5c', 'c6a', 'c6b', 'c6c', 'c7'].forEach(k => ch[k] = new Chart($('#' + k)));
+    /* ===== template engine ===== */
+    const R = String.raw, nf = v => Math.abs(v) < 1 ? String(+v.toPrecision(3)) : fm(v), bc = b => b == 1 ? C.cy : b == 2 ? C.ye : C.pk, ss = a => a.reduce((t, v) => t + v * v, 0);
+    const tn = s => R`\text{` + String(s).replace(/\$/g, R`\$`).replace(/-/g, '−').replace(/%/g, R`\%`) + '}';
+    const G = { n, T0: usd(T.a), T1: usd(T.b1), T2: usd(T.b2), Tsig: usd(T.s) };   // values available in every template
+    function fill(t, v) {
+      t = t.replace(/<!--#each (\w+)-->([\s\S]*?)<!--\/each-->/g,(m,k,b)=>(v[k]||[]).map(it=>fill(b,{...v,...it})).join(''));
+        t = t.replace(/<!--#if (!?)(\w+)-->([\s\S]*?)(?:<!--#else-->([\s\S]*?))?<!--\/if-->/g,(m,neg,k,a,b)=>((!!v[k])!==!!neg?a:(b||'')));
+ return t.replace(/\{\{(\w+)(?:\|(\w+))?\}\}/g, (m, k, f) => { if (v[k] == null) return m; const x = String(v[k]); return f == 'tex' ? tn(x) : f == 'texs' ? (/^[-−]/.test(x) ? '-' + tn(x.slice(1)) : '+' + tn(x)) : x })
+    }
+    const render = (id, v) => { $('#' + id).innerHTML = tex(fill(TPL[id], { ...G, ...v })) };
+    const XL = k => `${L(k)} (${U(k)})`, YL = `${L('y')} ($)`;
+
+    /* ===== module 1a: fit by hand ===== */
+    const sl = $('#sl'), lv = $('#lv'), H = { s: 0, mu: 0 };
+    function init2() { const sc = 3 * sdv(S.y) / sdv(S.x1); sl.min = -sc; sl.max = sc; sl.step = sc / 600; lv.min = S.my - 2 * sdv(S.y); lv.max = S.my + 2 * sdv(S.y); lv.step = sdv(S.y) / 300; H.s = 0; H.mu = S.my - .7 * sdv(S.y); sl.value = H.s; lv.value = H.mu; showOls = false; $('#b_ols').classList.remove('on') }
+    function d2(inst) {
+      const s = H.s, mu = H.mu, a = mu - s * S.m1, o = S.simple, rss = S.y.reduce((t, v, i) => t + (v - a - s * S.x1[i]) ** 2, 0);
+      $('#o_lv').textContent = usd(mu); $('#o_sl').textContent = ps(s);
+      render('fit_txt', { a: usd(a), s: ps(s), rmse: usd(Math.sqrt(rss / n)), showOls, oa: usd(o.a), ob: ps(o.b), orm: usd(Math.sqrt(o.sse / n)) });
+      $('#mt').style.width = Math.max(2, 100 * o.sse / rss) + '%';
+      const lines = [{ a, b: s, c: C.pk }]; if (showOls) lines.push({ a: o.a, b: o.b, c: C.gr, d: 1 });
+      ch.c2.set({ pts: pts(S.x1, S.y), xd: dom(S.x1), yd: dom(S.y), lines, resid: showRes, xl: XL('x1'), yl: YL }, inst)
+    }
+    let twr = 0; function tween(from, to, apply) { cancelAnimationFrame(twr); const t0 = performance.now(), ks = Object.keys(to), f = t => { const p = Math.min(1, (t - t0) / 700), e = 1 - Math.pow(1 - p, 3), v = {}; ks.forEach(k => v[k] = p >= 1 ? to[k] : from[k] + (to[k] - from[k]) * e); apply(v); if (p < 1) twr = requestAnimationFrame(f) }; twr = requestAnimationFrame(f) }
+    sl.oninput = () => { cancelAnimationFrame(twr); H.s = +sl.value; d2(true) }; lv.oninput = () => { cancelAnimationFrame(twr); H.mu = +lv.value; d2(true) };
+    $('#b_res').onclick = e => { showRes = !showRes; e.target.classList.toggle('on', showRes); d2() };
+    $('#b_ols').onclick = e => { showOls = !showOls; e.target.classList.toggle('on', showOls); d2() };
+    $('#b_snap').onclick = () => { showOls = true; $('#b_ols').classList.add('on'); tween({ s: H.s, mu: H.mu }, { s: S.simple.b, mu: S.my }, v => { H.s = v.s; H.mu = v.mu; sl.value = v.s; lv.value = v.mu; d2(true) }) };
+
+    /* ===== module 1b: interpretation ===== */
+    function d3(inst) {
+      const o = S.simple, xs = S.x1, s = sdv(xs), sig = Math.sqrt(o.sse / (n - 2)), Sxx = ss(xs.map(v => v - S.m1));
+      render('int_txt', { b: ps(o.b), seb: ps(sig / Math.sqrt(Sxx)), b100: usd(o.b * 100), a: usd(o.a), xmin: fm(Math.min(...xs)), semu: usd(sig / Math.sqrt(n)), sea: usd(sig * Math.sqrt(1 / n + S.m1 ** 2 / Sxx)), r2: fm(o.r2), r2pct: (o.r2 * 100).toFixed(0) });
+      ch.c3.set({ pts: pts(xs, S.y), xd: ext ? dom(xs, .05, true) : dom(xs), yd: dom([...S.y, ...(ext ? [o.a] : [])]), lines: [{ a: o.a, b: o.b, c: C.gr }], marks: ext ? [{ x: 0, y: o.a, c: C.pk, t: lab(LBL.interceptPt, { a: usd(o.a) }), r: 8, dx: 30, dy: 3 }] : [], zero: ext, xl: XL('x1'), yl: YL }, inst)
+    }
+    const toggleText = b => { const on = b.classList.contains('on'); b.textContent = on ? b.dataset.on : b.dataset.off };
+    $('#b_ext').onclick = e => { ext = !ext; e.target.classList.toggle('on', ext); toggleText(e.target); d3() };
+
+    /* ===== module 2a: omitted-variable bias ===== */
+    function d4(inst) {
+      const nv = S.simple, dl = ols(S.x1, S.x2).b, dl2 = ols(S.x2, S.x1).b, q = [1, 2, 3].map(k => { const ix = S.x2.map((v, i) => v == k ? i : -1).filter(i => i >= 0); if (ix.length < 3) return null; const x = ix.map(i => S.x1[i]), y = ix.map(i => S.y[i]), o = ols(x, y); return { ...o, x0: Math.min(...x), x1: Math.max(...x), k } }).filter(Boolean);
+      render('cf_txt', { r: fm(S.r), dl: g3(dl), dl2: g3(dl2), nvb: ps(nv.b), b1: ps(S.b1), b2: usd(S.b2), bias: ps(S.b2 * dl), nb: usd(ols(S.x2, S.y).b), bias2: usd(S.b1 * dl2), grp, slopes: q.map(z => ps(z.b)).join(', ') });
+      const lines = [{ a: nv.a, b: nv.b, c: C.or, d: 1 }]; if (grp) q.forEach(z => lines.push({ a: z.a, b: z.b, c: bc(z.k), x0: z.x0, x1: z.x1 }));
+      ch.c4.set({ pts: pts(S.x1, S.y), cols: S.x2.map(bc), po: .8, xd: dom(S.x1), yd: dom(S.y), lines, xl: XL('x1') + LBL.byBeds, yl: YL }, inst)
+    }
+    $('#b_grp').onclick = e => { grp = !grp; e.target.classList.toggle('on', grp); d4() };
+
+    /* ===== module 2b: interactive FWL ===== */
+    let showO = false; const IDS = ['s1', 'l1', 's2', 'l2', 's3', 'l3'], man = {};
+    const fsel = () => $$('.fsel').forEach(e => e.innerHTML = [1, 2].map(k => `<button data-f="${k}" class="${k == foc ? 'on' : ''}">${L('x' + k)}</button>`).join(''));
+    function init5() {
+      const F = S.f[foc], sz = sdv(F.o), sy = sdv(S.y), sx = sdv(F.x), set = (id, r, v) => { const e = $('#' + id); e.min = v - r; e.max = v + r; e.step = r / 400; e.value = v; man[id] = v };
+      set('s1', 3 * sx / sz, 0); set('l1', 2 * sx, mean(F.x)); set('s2', 3 * sy / sz, 0); set('l2', 2 * sy, S.my); set('s3', 3 * sy / sdv(F.rx.res), 0); set('l3', 2 * sy, 0); fsel()
+    }
+    function d5(inst) {
+      const F = S.f[foc], z = F.o, xf = F.x, zb = mean(z), lf = L('x' + foc), lo = L('x' + (3 - foc)), cf = foc == 1 ? ps : usd, rv = showO, cols = S.x2.map(bc);
+      const [s1, l1, s2, l2, s3, l3] = IDS.map(k => man[k]);
+      const xt = xf.map((x, i) => x - l1 - s1 * (z[i] - zb)), yt = S.y.map((y, i) => y - l2 - s2 * (z[i] - zb)), mx = mean(xt), my = mean(yt), o3 = ols(xt, yt), r1 = ss(xt), r2 = ss(yt), r3 = ss(yt.map((y, i) => y - l3 - s3 * (xt[i] - mx))), cz = ols(z, xt).b * sdv(z) / sdv(xt);
+      const sxx = ss(xt.map(v => v - mx)), se3 = Math.sqrt(o3.sse / (n - 2) / sxx), seP = Math.sqrt(ols(xt, F.ry.res).sse / (n - 2) / sxx);
+      IDS.forEach(k => $('#o' + k).textContent = nf(man[k]));
+      render('fw_leg', { lf: lf.toLowerCase(), lo: lo.toLowerCase() });
+      const zl = lab(LBL.zAxis, { name: lo, unit: U('x' + (3 - foc)) }), mk = (x, y) => ({ x, y, c: C.cy, r: 5, t: '' });
+      ch.c5a.set({ cols, xi: z === S.x2, yi: xf === S.x2, resid: true, pts: pts(z, xf), xd: dom(z, .1), yd: dom(xf, .1), lines: [{ a: l1 - s1 * zb, b: s1, c: C.pk }, ...(rv ? [{ a: F.rx.a, b: F.rx.b, c: C.gr, d: 1 }] : [])], marks: [mk(zb, l1)], xl: zl, yl: lab(LBL.xAxis, { name: lf, unit: U('x' + foc) }) }, inst);
+      ch.c5b.set({ cols, xi: z === S.x2, resid: true, pts: pts(z, S.y), xd: dom(z, .1), yd: dom(S.y), lines: [{ a: l2 - s2 * zb, b: s2, c: C.pk }, ...(rv ? [{ a: F.ry.a, b: F.ry.b, c: C.gr, d: 1 }] : [])], marks: [mk(zb, l2)], xl: zl, yl: LBL.yPrefix + YL }, inst);
+      ch.c5c.set({ cols, zero: true, resid: true, pts: pts(xt, yt), xd: dom([...xf.map(v => v - mean(xf)), ...F.rx.res], .1, true), yd: dom([...S.y.map(v => v - S.my), ...F.ry.res], .1, true), lines: [{ a: l3 - s3 * mx, b: s3, c: C.pk }, ...(rv ? [{ a: o3.a, b: o3.b, c: C.gr, d: 1 }, { a: my - F.b * mx, b: F.b, c: C.cy, d: 1 }] : [])], xl: LBL.fwlX, yl: LBL.fwlY }, inst);
+      render('cap1', { a: nf(l1 - s1 * zb), s: nf(s1), rat: (r1 / F.rx.sse).toFixed(2), rv, ob: nf(F.rx.b) });
+      render('cap2', { a: nf(l2 - s2 * zb), s: nf(s2), rat: (r2 / F.ry.sse).toFixed(2), rv, ob: nf(F.ry.b) });
+      render('cap3', { a: nf(l3 - s3 * mx), s: nf(s3), rat: (r3 / o3.sse).toFixed(2), rv, ob: nf(o3.b) });
+      const sdz = sdv(z), sdxf = sdv(xf), sres = Math.sqrt(o3.sse / (n - 2)), rxs = sdv(F.rx.res), rys = sdv(F.ry.res), czs = cz.toFixed(3);
+      const ok1 = Math.abs(cz) <= .05, flat1 = Math.abs(mx) <= .1 * rxs,
+        ok2 = Math.abs(s2 - F.ry.b) * sdz <= .1 * rys, flat2 = Math.abs(my) <= .1 * rys,
+        ok3 = Math.abs(s3 - o3.b) * sdv(xt) <= .1 * sres, flat3 = Math.abs(l3 - my) <= .1 * sres;
+      const D = [], add = (cls, mk, txt) => D.push({ cls, mk, txt });
+      if (ok1 && flat1) add('gr', '✓', `<b>① Clean.</b> Your \\(\\tilde x\\) is orthogonal to \\(z\\) so there's no omitted variable bias in ③.`);
+      else if (ok1) add('ye', '!', `<b>① Slope right, height off.</b> Your \\(\\tilde x\\) is orthogonal to \\(z\\) so there's no omitted variable bias in ③, but your line sits too ${mx > 0 ? 'low' : 'high'}. That slides the dots sideways in ③ but doesn't change the slope. Since the intercept in ③ is discarded, the final estimate is unchanged.`);
+      else add('pk', '✗', `<b>① Slope off.</b> Your \\(\\tilde x\\) still contains \\(z\\) (corr ${czs}), so ③ still has omitted-variable bias.${flat1 ? '' : ' The height is off too, but that part is harmless since the intercept in ③ is discarded.'}`);
+      if (ok2 && flat2) add('gr', '✓', `<b>② Clean.</b> Your \\(\\tilde y\\) is orthogonal to \\(z\\) so the OLS estimate in ③ is efficient.`);
+      else if (ok2) add('ye', '!', `<b>② Slope right, height off.</b> Your \\(\\tilde y\\) is orthogonal to \\(z\\) so the OLS estimate in ③ is efficient, but your line sits too ${my > 0 ? 'low' : 'high'}. That shifts the residuals in ③ vertically without tilting it. Since the intercept in ③ is discarded, the final estimate is still efficient.`);
+      else if (ok1) add('ye', '!', `<b>② Slope off.</b> Some of \\(z\\)’s effect is left in \\(\\tilde y\\). Because \\(\\tilde x\\) is clean, it cannot bias ③, but it adds noise: your SE is ${(se3 / seP).toFixed(2)}× the efficient SE from a fully orthogonal ②.`);
+      else add('pk', '✗', `<b>② Slope off,</b> and \\(\\tilde x\\) isn't orthogonal to \\(z\\), so the \\(z\\) left in \\(\\tilde y\\) both biases the OLS slope in ③ and adds noise.`);
+      if (ok3) add('gr', '✓', `<b>③ Best fit.</b> Your line matches the OLS fit to your residuals.${ok1 ? ' Since your \\(\\tilde x\\) is orthogonal to \\(z\\) the slope is equivalent to the MLR estimate.' : ' Since your \\(\\tilde x\\) is not orthogonal to \\(z\\), this estimate is biased.'} ${ok2 ? '' : ' Since your \\(\\tilde y\\) is not orthogonal to \\(z\\), this estimate is inefficient.'}${(ok1 && ok2) ? '' : ''}`);
+      else add('pk', '✗', `<b>③ Slope off.</b> Fit the OLS line to your residuals to obtain the final estimate.`);
+      render('fw_steps', { steps: D });
+      render('fw_txt', { s3: cf(s3), o3b: cf(o3.b), Fb: cf(F.b), Tb: cf(foc == 1 ? T.b1 : T.b2), cz: cz.toFixed(3), cz2: cz.toFixed(2), se3: cf(se3), seP: cf(seP), ratio: (se3 / seP).toFixed(2), rv, orth: Math.abs(cz) <= .05 });
+    }
+    IDS.forEach(k => $('#' + k).oninput = () => { cancelAnimationFrame(twr); man[k] = +$('#' + k).value; d5(true) });
+    $('#b_rst').onclick = () => { showO = false; init5(); d5(true) };
+    document.addEventListener('click', e => {
+      const d = e.target.dataset || {}; if (d.f) { foc = +d.f; init5(); d5(true) } if (d.rv) { showO = true; d5(true) }
+      if (d.snap) {
+        const F = S.f[foc], z = F.o, zb = mean(z), i = +d.snap, go = (a, b, ta, tb) => tween({ [a]: man[a], [b]: man[b] }, { [a]: ta, [b]: tb }, v => { [a, b].forEach(k => { man[k] = v[k]; $('#' + k).value = v[k] }); d5(true) });
+        if (i == 1) go('s1', 'l1', F.rx.b, mean(F.x)); if (i == 2) go('s2', 'l2', F.ry.b, S.my);
+        if (i == 3) { const xt = F.x.map((x, j) => x - man.l1 - man.s1 * (z[j] - zb)), yt = S.y.map((y, j) => y - man.l2 - man.s2 * (z[j] - zb)), o = ols(xt, yt); go('s3', 'l3', o.b, mean(yt)) }
+      }
+    });
+
+    /* ===== module 2c: FWL = MLR = (not) three separate regressions ===== */
+    function d6(inst) {
+      const F = S.f[1], gr = [1, 2, 3].map(k => { const ix = S.x2.map((v, i) => v == k ? i : -1).filter(i => i >= 0); if (ix.length < 3) return null; const x = ix.map(i => S.x1[i]), y = ix.map(i => S.y[i]), o = ols(x, y); return { k, n: ix.length, o, sxx: ss(x.map(v => v - o.mx)), x0: Math.min(...x), x1: Math.max(...x) } }).filter(Boolean), W = gr.reduce((t, g) => t + g.sxx, 0), wavg = gr.reduce((t, g) => t + g.sxx * g.o.b, 0) / W, cols = S.x2.map(bc);
+      ch.c6a.set({ cols, zero: true, pts: pts(F.rx.res, F.ry.res), xd: dom(F.rx.res, .1, true), yd: dom(F.ry.res, .1, true), lines: [{ a: F.fin.a, b: F.fin.b, c: C.gr }], xl: LBL.cmpX, yl: LBL.cmpY }, inst);
+      ch.c6b.set({ cols, po: .5, pts: pts(S.x1, S.y), xd: dom(S.x1), yd: dom(S.y), lines: [{ a: S.simple.a, b: S.simple.b, c: C.or, d: 1 }, ...[1, 2, 3].map(k => ({ a: S.a0 + S.b2 * k, b: S.b1, c: bc(k) }))], xl: XL('x1'), yl: YL }, inst);
+      ch.c6c.set({ cols, po: .5, pts: pts(S.x1, S.y), xd: dom(S.x1), yd: dom(S.y), lines: gr.map(g => ({ a: g.o.a, b: g.o.b, c: bc(g.k), x0: g.x0, x1: g.x1 })), xl: XL('x1'), yl: YL }, inst);
+      render('cap4', { fb: nf(F.fin.b) }); render('cap5', { a0: usd(S.a0), b1: ps(S.b1), b2: usd(S.b2) });
+      render('cmp_txt', { groups: gr.map(g => ({ k: g.k, color: bc(g.k), n: g.n, b: ps(g.o.b), share: (100 * g.sxx / W).toFixed(0) })), wavg: ps(wavg), fwl: F.b.toFixed(5), mlr: S.b1.toFixed(5), diff: (F.b - S.b1).toExponential(1) });
+      render('cmp_math', { ns: gr.map(g => g.n).join(' / '), wavg: ps(wavg), b1: ps(S.b1) })
+    }
+
+    /* ===== module 2d: all else equal ===== */
+    const v1 = $('#v1'), v2 = $('#v2');
+    function init7() { v1.min = Math.min(...S.x1); v1.max = Math.max(...S.x1); v1.step = 10; v1.value = Math.round(mean(S.x1) / 10) * 10; v2.min = 1; v2.max = 3; v2.step = 1; v2.value = 2 }
+    function d7(inst) {
+      const a = +v1.value, b = +v2.value, p = S.a0 + S.b1 * a + S.b2 * b, ok = (est, se, tr) => Math.abs(est - tr) <= 1.96 * se ? '<span class="gr">✓</span>' : '<span class="pk">✗</span>';
+      $('#o_v1').textContent = fm(a) + ' ' + U('x1'); $('#o_v2').textContent = b;
+      render('ae_txt', { a0: usd(S.a0), b1: ps(S.b1), b2: usd(S.b2), p: usd(p), my: usd(S.my), ci1: ps(1.96 * S.se[1]), ci2: usd(1.96 * S.se[2]), b100: usd(S.b1 * 100), ok1: ok(S.b1, S.se[1], T.b1), ok2: ok(S.b2, S.se[2], T.b2), sig: usd(S.sig) });
+      const ln = (k, c) => ({ a: S.a0 + S.b2 * k, b: S.b1, c });
+      ch.c7.set({ pts: pts(S.x1, S.y), cols: S.x2.map(bc), po: .4, xd: dom(S.x1), yd: dom([...S.y, p]), lines: [ln(1, C.cy), ln(2, C.ye), ln(3, C.pk)], marks: [{ x: a, y: p, c: C.gr, t: usd(p), r: 8 }], xl: XL('x1') + LBL.aeLegend, yl: YL }, inst)
+    }
+    [v1, v2].forEach(e => e.oninput = () => d7(true));
+
+    /* ===== refresh ===== */
+    function refresh(inst) {
+      build(); ext = grp = showO = false;
+      ['b_ext', 'b_grp'].forEach(id => { const b = $('#' + id); b.classList.remove('on'); if (b.dataset.off) b.textContent = b.dataset.off });
+      render('sdl', { k: seed - 41 }); render('dsinfo', { xmin: fm(Math.min(...S.x1)), xmax: fm(Math.max(...S.x1)), r: fm(S.r) });
+      init2(); init5(); init7(); d2(inst); d3(inst); d4(inst); d5(inst); d6(inst); d7(inst)
+    }
+    $('#newS').onclick = () => { seed++; refresh() };
+    $('#nSel').onchange = e => { n = +e.target.value; G.n = n; refresh() };
+    refresh(true);
+
+    /* scroll */
+    const secs = $$('section'); $('#dots').innerHTML = secs.map((s, i) => `<a href="#" title="${s.dataset.t}" data-i="${i}"></a>`).join('');
+    $('#skipFwl').onclick = () => animTo($('section.fw').offsetTop);
+    $('#dots').onclick = e => { e.preventDefault(); const i = e.target.dataset.i; if (i) animTo(secs[+i].offsetTop) };
+    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) e.target.classList.add('in') }), { threshold: .15 });
+    secs.forEach(s => io.observe(s)); secs[0].classList.add('in');
+    addEventListener('scroll', () => { $('#prog').style.width = 100 * scrollY / (document.documentElement.scrollHeight - innerHeight) + '%' }, { passive: true });
+    let px = innerWidth / 2, py = innerHeight / 2, ax = px, ay = py, bx = px, by = py;
+    addEventListener('pointermove', e => { px = e.clientX; py = e.clientY }, { passive: true });
+    (function loop(t) {
+      const W = innerWidth, H = innerHeight, r = document.documentElement.style;
+      ax += (px - ax) * .09; ay += (py - ay) * .09; bx += ((W - px) - bx) * .035; by += ((H - py) - by) * .035;
+      r.setProperty('--ax', (ax + Math.sin(t / 2200) * 40) + 'px'); r.setProperty('--ay', (ay + Math.cos(t / 2700) * 40) + 'px');
+      r.setProperty('--bx', (bx + Math.cos(t / 2500) * 50) + 'px'); r.setProperty('--by', (by + Math.sin(t / 3100) * 50) + 'px');
+      r.setProperty('--s1', 1 + Math.sin(t / 1800) * .08); r.setProperty('--s2', 1 + Math.cos(t / 2300) * .1); requestAnimationFrame(loop)
+    })(0);
+    let anim = false, cool = false, lastW = 0;
+    const idxNow = () => { const m = innerHeight / 2, k = secs.findIndex(s => { const r = s.getBoundingClientRect(); return r.top <= m && r.bottom > m }); return k < 0 ? 0 : k };
+    function animTo(y) {
+      const y0 = scrollY, d = y - y0; if (Math.abs(d) < 2) return; anim = true; const T = Math.min(1300, 650 + Math.abs(d) * .25), t0 = performance.now();
+      const f = t => { const k = Math.min(1, (t - t0) / T); scrollTo(0, y0 + d * (1 - Math.pow(1 - k, 4))); if (k < 1) requestAnimationFrame(f); else { anim = false; cool = true } }; requestAnimationFrame(f)
+    }
+    function nav(dir) {
+      const i = idxNow(), r = secs[i].getBoundingClientRect();
+      if (dir > 0) { if (r.bottom > innerHeight + 10 || i >= secs.length - 1) return false; animTo(secs[i + 1].offsetTop); return true }
+      if (r.top < -10 || i <= 0) return false; const p = secs[i - 1]; animTo(p.offsetTop + Math.max(0, p.offsetHeight - innerHeight)); return true
+    }
+    addEventListener('wheel', e => {
+      if (e.ctrlKey) return; const now = performance.now(), gap = now - lastW; lastW = now;
+      if (anim || (cool && gap < 110)) { e.preventDefault(); return } cool = false;
+      if (Math.abs(e.deltaY) < 3 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; if (nav(Math.sign(e.deltaY))) e.preventDefault()
+    }, { passive: false });
+    addEventListener('keydown', e => { if (/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName)) return; const d = { ArrowDown: 1, PageDown: 1, ' ': e.shiftKey ? -1 : 1, ArrowUp: -1, PageUp: -1 }[e.key]; if (d && !anim && nav(d)) e.preventDefault() });
+    const setDot = () => { const i = idxNow(); $$('#dots a').forEach((a, k) => a.classList.toggle('on', k === i)) };
+    addEventListener('scroll', setDot, { passive: true }); setDot();
+  </script>
+</body>
+
+</html>

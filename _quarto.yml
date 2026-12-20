@@ -5,6 +5,7 @@ project:
     - '/static/assets/web-app-manifest-192x192.png'
     - '/static/assets/favicon_bimi.svg' # for email logos
     - '/tools/plotly-touchup/plotly-touchup.html'
+    - '/blog/all-else-equal/fwl.html'
 
 execute:
   freeze: true # true for main only else auto
