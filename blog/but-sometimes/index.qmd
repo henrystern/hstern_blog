@@ -14,7 +14,7 @@ Using hourly temperature data from Environment Canada over 2020--2025^[I scraped
 
 The extremely cold days where a modern heat pump requires a backup heat source are likely much rarer than you think. Let's look at the actual data from a weather station near you.
 
-Step 1: find your nearest weather station on the map below. 
+Step 1: find your nearest weather station on the map below and click on it to select it.
 
 ```{ojs}
 // Function definitions
@@ -61,7 +61,7 @@ px.scatter_map(
 ).update_layout(margin=dict(l=0, r=0, t=0, b=0))
 ```
 
-Step 2: Search for and select your station in the table below.
+Step 2: check your selection in the table below. You can also search for a station by name.
 
 ```{ojs}
 db = DuckDBClient.of({
@@ -71,7 +71,18 @@ _ = await db.sql`CREATE VIEW weather AS SELECT "Station Name", "Temp (C)" FROM r
 
 resStations = await db.sql`SELECT DISTINCT "Station Name" FROM stations ORDER BY "Station Name"`;
 
-viewof searchStations = Inputs.search(resStations, {width: 100, format: (x) => "", query: "Toronto"})
+stationNames = new Set(Array.from(resStations, (d) => d["Station Name"]))
+
+viewof searchStations = Inputs.search(resStations, {
+  width: 100,
+  format: (x) => "",
+  query: "Toronto",
+  // A full station name (as filled in by a map click) matches only that station,
+  // so that e.g. a longer name containing it can't be selected instead.
+  filter: (query) => stationNames.has(query)
+    ? (d) => d["Station Name"] === query
+    : Inputs.searchFilter(query)
+})
 viewof filterStations = Inputs.table(searchStations, {
   align: {"Station Name": "right"},
   rows: 11.5,
@@ -82,6 +93,56 @@ viewof filterStations = Inputs.table(searchStations, {
 chosenStation = filterStations === null ? null : filterStations['Station Name'].replaceAll("'", "''")
 ```
 <!-- ::: -->
+
+```{ojs}
+//| output: false
+// Select a station by clicking it on the map. The map is drawn by the Python
+// cell above, so wait until Plotly has finished setting it up.
+stationMap = {
+  let el;
+  while (!(el = document.querySelector(".js-plotly-plot"))) {
+    await Promises.delay(100);
+  }
+  return el;
+}
+
+// Colour the selected station red (whether it was picked on the map or in the
+// table), and listen for clicks. This reruns whenever the selection changes.
+{
+  const name = filterStations?.["Station Name"] ?? null;
+  // Some names have more than one row, so this can highlight several points.
+  const rows = Array.from(await db.sql`
+    SELECT "Latitude (y)" AS lat, "Longitude (x)" AS lon
+    FROM stations
+    WHERE "Station Name" = ${name}`);
+
+  // Replace the previous highlight with a new layer drawn above the other dots.
+  const old = stationMap.data.findIndex((t) => t.name === "selected");
+  if (old >= 0) window.Plotly.deleteTraces(stationMap, old);
+  window.Plotly.addTraces(stationMap, {
+    type: "scattermap",
+    name: "selected",
+    mode: "markers",
+    lat: rows.map((d) => d.lat),
+    lon: rows.map((d) => d.lon),
+    marker: {color: "#c0392b", size: 12},
+    hoverinfo: "skip", // hover and click still reach the station underneath
+    showlegend: false
+  });
+
+  // A click types the station name into the search box, which updates the table
+  // (selecting that station) and everything that depends on it.
+  // Attach this after redrawing: the page loads Plotly twice, and redrawing the
+  // map with the second copy drops any click listeners added before.
+  const input = viewof searchStations.querySelector("input");
+  const onClick = (event) => {
+    input.value = event.points[0].hovertext;
+    input.dispatchEvent(new Event("input", {bubbles: true}));
+  };
+  stationMap.on("plotly_click", onClick);
+  invalidation.then(() => stationMap.removeListener("plotly_click", onClick));
+}
+```
 
 
 ```{ojs}
@@ -107,7 +168,7 @@ filtered = {
 function renderPlotIfData(plot_func, data, load_message) {
   if (filterStations === null) {
     const emptyMsg = document.createElement("p");
-    emptyMsg.textContent = "Select a station in the table to get started.";
+    emptyMsg.textContent = "Click a station on the map to get started.";
     return emptyMsg;
   }
   else if (data === null) {
