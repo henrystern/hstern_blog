@@ -1,0 +1,333 @@
+---
+title: "What jobs come to mind?"
+date: 2026-12-23
+categories: ["javascript", "econ", "vibecoded"]
+description: "A tool for exploring the labour outcomes of undergraduate majors and degree levels."
+comments: false
+format:
+  dashboard:
+    include-in-header:
+      text: |
+        <style>
+          .navbar-title {
+            display: none;
+          }
+        </style>
+---
+
+# Start from a degree
+
+## {.sidebar}
+
+```{ojs}
+viewof degType = Inputs.radio(new Map([["Specific major","m"],["General major","g"]]), {label: "Search by", value: "m"})
+viewof major = picker(majorItems, "Economics")
+viewof degLevel = Inputs.select(levels, {label: "Degree level"})
+viewof degView = Inputs.radio(["Treemap","Table"], {label: "Display as", value: "Treemap"})
+```
+
+## Column
+
+```{ojs}
+//| title: Occupations held by people with this degree
+//| fill: false
+show(degRows, degView, "Occupation", major, invalidation)
+```
+
+# Start from an occupation
+
+## {.sidebar}
+
+```{ojs}
+viewof occType = Inputs.radio(new Map([["Specific occupation","o"],["Detailed category","c3"],["Broader category","c2"],["Broadest category","c1"]]), {label: "Search by", value: "o"})
+viewof occ = picker(occItems, "Economists")
+viewof occLevel = Inputs.select(levels, {label: "Degree level"})
+viewof occBy = Inputs.radio(new Map([["Major","m"],["Degree level","deg"]]), {label: "Show degrees by", value: "m"})
+viewof occView = Inputs.radio(["Treemap","Table"], {label: "Display as", value: "Treemap"})
+```
+
+## Row
+
+```{ojs}
+//| title: Degrees held by people in this occupation
+show(occRows, occView, "Degree", occ, invalidation)
+```
+
+# Representative careers
+
+## {.sidebar}
+ 
+```{ojs}
+viewof repMajor = picker(repMajors, "Economics")
+viewof repLevel = Inputs.select(levels, {label: "Degree level"})
+viewof repComp = Inputs.radio(new Map([["Entire population","all"],["A specific degree level","only"],["A minimum degree level","min"]]), {label: "Compare with", value: "all"})
+viewof repCompLevel = Inputs.select(repOrder, {label: "Comparison level", value: "Bachelor's degree"})
+```
+
+## Column
+
+::: {.callout-note collapse="false" appearance="minimal"}
+## What is representativeness
+There may be strong relationships between certain majors and occupations that are not obvious in the overall distribution because that occupation is rare. To examine these relationships we define a metric called **representativeness**. An occupation is representative of a major if holders of that degree are much more likely to work in that occupation than others. Specifically, 
+$$
+  \text{Representativeness}(\text{major}, \text{degree level}, \text{occupation})=\frac{\text{share of people with that major and degree level working in that occupation}}{\text{share of population that don't have that major and degree level working in that occupation}}
+$$
+
+That is, a representativeness of 10 means people with that major are ten times more likely to work in that occupation than if they didn't have that major.
+
+To avoid rankings driven by very small samples, we only consider occupations that employ at least 1% of graduates with that major and at least 500 people. "No occupation" is not ranked.
+
+Use **Compare with** to choose the population in the denominator. It can be the entire population, only people with a specific degree level, or people with a minimum degree level.
+:::
+
+```{ojs}
+//| title: Most representative careers for the chosen major
+//| fill: false
+repChosen()
+```
+
+```{ojs}
+//| output: false
+repDegrees = levels.slice(1)
+ 
+// Lowest to highest
+repOrder = ["No high school diploma", "High school diploma", "Some college", "Associate's degree", ...repDegrees]
+ 
+repCompDegrees = repComp === "all" ? repOrder
+  : repComp === "only" ? [repCompLevel]
+  : repOrder.slice(repOrder.indexOf(repCompLevel))
+ 
+repCompLabel = repComp === "all" ? "everyone else"
+  : repComp === "only" ? `others whose highest level is: ${repCompLevel}`
+  : `others with at least this level: ${repCompLevel}`
+ 
+// The level menu only applies to the last two choices
+{
+  (viewof repCompLevel).style.display = repComp === "all" ? "none" : "";
+}
+ 
+repMajors = db.query(`SELECT DISTINCT m AS v FROM edu
+  WHERE deg IN (${repDegrees.map(() => "?").join(", ")}) ORDER BY v`, repDegrees)
+  .then(r => Array.from(r, d => d.v))
+ 
+// Every qualifying major and career pair, best score first within each major
+repAll = {
+  const chosen = repLevel === "All levels" ? repDegrees : [repLevel];
+  // The comparison group is everyone at these levels, minus the chosen major at the chosen level(s)
+  const list = values => values.map(v => `'${v.replaceAll("'", "''")}'`).join(", ");
+  const inChosen = `deg IN (${list(chosen)})`;
+  const inComp = `deg IN (${list(repCompDegrees)})`;
+  const result = await db.query(`
+    WITH s AS (
+      SELECT "Degree" AS deg, "Undergraduate major" AS m, "Occupation" AS o,
+             "Category 1" AS c1, "Count" AS n FROM raw),
+    picked AS (
+      SELECT m, o, any_value(c1) AS c1, sum(n) AS people,
+             coalesce(sum(n) FILTER (WHERE ${inComp}), 0) AS overlap
+      FROM s WHERE ${inChosen} GROUP BY m, o),
+    majors AS (
+      SELECT m, sum(people) AS major_total, sum(overlap) AS overlap_total FROM picked GROUP BY m),
+    occupations AS (SELECT o, sum(n) AS occupation_total FROM s WHERE ${inComp} GROUP BY o),
+    everyone AS (SELECT sum(n) AS comparison_total FROM s WHERE ${inComp}),
+    b AS (
+      SELECT m AS major, o AS career, c1, people,
+             people / major_total AS share,
+             (coalesce(occupation_total, 0) - overlap) / (comparison_total - overlap_total) AS other
+      FROM picked
+      JOIN majors USING (m)
+      LEFT JOIN occupations USING (o)
+      CROSS JOIN everyone)
+    SELECT major, career, share / other AS score, share, other, people
+    FROM b
+    WHERE trim(replace(c1, ':', '')) <> 'No occupation'
+      AND share >= 0.01 AND people >= 500 AND other > 0
+    ORDER BY major, score DESC`);
+  return Array.from(result, d => ({...d}));
+}
+ 
+repTop = repAll.filter((d, i) => i === 0 || d.major !== repAll[i - 1].major)
+ 
+repTable = (rows, withMajor) => Inputs.table(rows, {
+  columns: [...(withMajor ? ["major"] : []), "career", "score", "share", "other", "people"],
+  header: {major: "Major", career: "Career", score: "Representativeness",
+    share: "Share of this major", other: "Share of comparison group", people: "People"},
+  format: {score: d3.format(",.1f"), share: pct, other: pct, people: count},
+  width: withMajor ? {major: "24%", career: "30%"} : {career: "40%"},
+  rows: 15, select: false
+})
+ 
+function repChosen() {
+  const rows = repAll.filter(d => d.major === repMajor);
+  if (!rows.length) return html`<p>No career meets the cutoff for ${repMajor} at this degree level.</p>`;
+  const top = rows[0];
+  return html`<div>
+    <p><b>${top.career}</b> is the most representative career for majors in <b>${repMajor}</b> with degree level <b>${repLevel}</b>: ${d3.format(",.1f")(top.score)} times as common as among ${repCompLabel}, ${pct(top.share)} of graduates with this major and degree level work in this occupation.</p>
+    ${repTable(rows, false)}
+    ${cite()}
+  </div>`;
+}
+```
+
+# Description
+
+This dashboard is based on the intervention from Conlon, John J., and Dev Patel. “What Jobs Come to Mind? Stereotypes About Fields of Study.” The Quarterly Journal of Economics, June 22, 2026, qjag031. https://doi.org/10.1093/qje/qjag031.
+
+It uses data for 30--50 year olds from the 2024 ACS to help students understand the jobs that different degrees lead to and the degrees that are required for different jobs.
+
+The major is each observations primary undergraduate major and is not necessarily the subject of their more advanced degrees. If the observation does not have an undergraduate degree I use their highest level of education instead.
+
+Occupation is the field of their current or most recent employment. No occupation means they have not been employed for more than 5 years.
+
+The number of people counted for each degree and occupation is based on the [PERWT](https://usa.ipums.org/usa-action/variables/PERWT#description_section) column, not individual responses.
+
+<!-- TODO, add representativeness -->
+
+
+```{ojs}
+//| output: false
+db = {
+  const client = await DuckDBClient.of({raw: FileAttachment("education_to_occupation.parquet")});
+  const clean = c => `trim(regexp_replace(replace("${c}", ':', ''), '\\s+', ' ', 'g'))`;
+  await client.query(`CREATE OR REPLACE VIEW edu AS SELECT
+    "Degree" AS deg, "Undergraduate major general" AS g, "Undergraduate major" AS m,
+    "Occupation" AS o, ${clean("Category 1")} AS c1, ${clean("Category 2")} AS c2,
+    ${clean("Category 3")} AS c3, "Count" AS n,
+    "Share other degrees this occupation" AS sx FROM raw`);
+  return client;
+}
+
+distinct = col => db.query(`SELECT DISTINCT ${col} AS v FROM edu ORDER BY v`).then(r => Array.from(r, d => d.v))
+occItems = distinct(occType)
+majorItems = db.query(`SELECT DISTINCT ${degType} AS v FROM edu
+  ${degType === "m" ? "WHERE deg NOT IN ('Some college', 'No high school diploma', 'High school diploma', 'Associate''s degree')" : ""}
+  ORDER BY v`).then(r => Array.from(r, d => d.v))
+levels = {
+  const order = ["Bachelor's degree", "Master's degree", "Professional degree beyond a bachelor's degree", "Doctoral degree",];
+  return ["All levels", ...order];
+}
+
+where = (col, value, level) => level === "All levels"
+  ? {sql: `${col} = ?`, args: [value]}
+  : {sql: `${col} = ? AND deg = ?`, args: [value, level]}
+
+distribution = async (filter, cols) => Array.from(await db.query(`
+  SELECT ${cols.map((c, i) => `${c} AS p${i}`).join(", ")}, sum(n) AS people,
+         sum(n) / sum(sum(n)) OVER () AS share
+  FROM edu WHERE ${filter.sql} GROUP BY ${cols.join(", ")} ORDER BY people DESC`, filter.args), d => {
+  const path = cols.map((c, i) => d[`p${i}`]).filter((v, i, a) => v !== a[i - 1]);
+  // By degree level, the same major appears once per level, so name both
+  const name = cols[0] === "deg" ? `${path[1]}, ${path[0]}` : path[path.length - 1];
+  return {path, name, people: d.people, share: d.share};
+})
+
+occRows = distribution(where(occType, occ, occLevel), occBy === "deg" ? ["deg", "m"] : ["g", "m"])
+degRows = distribution(where(degType, major, degLevel), ["c1", "c2", "c3", "o"])
+
+count = d3.format(",.0f")
+pct = v => v < 0.001 ? "<0.1%" : d3.format(".1%")(v)
+
+function picker(items, initial) {
+  const input = html`<input type="search" placeholder="Type to search" aria-label="Search">`;
+  const list = html`<select size="9" aria-label="Matches"></select>`;
+  const el = html`<div class="picker">${input}${list}</div>`;
+  el.value = items.includes(initial) ? initial : items[0];
+  const fill = () => {
+    const words = input.value.toLowerCase().split(/\s+/);
+    const hits = items.filter(v => words.every(w => v.toLowerCase().includes(w)));
+    list.replaceChildren(...hits.map(v => new Option(v, v)));
+    if (!hits.length) list.add(new Option("No matches. Try a shorter word.", "", false, false));
+    list.value = el.value;
+    return hits;
+  };
+  const choose = v => { el.value = list.value = v; el.dispatchEvent(new Event("input")); };
+  input.oninput = e => {
+    e.stopPropagation();
+    const hits = fill();
+    if (hits.length && !hits.includes(el.value)) choose(hits[0]);
+  };
+  list.oninput = e => { e.stopPropagation(); if (list.value) choose(list.value); };
+  fill();
+  return el;
+}
+
+Plotly = require("https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js")
+
+function treemap(rows, rootLabel, invalidation) {
+  // Give very small items a minimum area. Hover text always shows the true figures.
+  const total = d3.sum(rows, d => d.people);
+  const floor = total * Math.min(0.001, 0.15 / rows.length);
+  const nodes = new Map([["root", {label: rootLabel, parent: "", value: 0, people: total, group: rootLabel}]]);
+  for (const row of rows) {
+    let parent = "root";
+    row.path.forEach((label, i) => {
+      const id = row.path.slice(0, i + 1).join("|");
+      if (!nodes.has(id)) nodes.set(id, {label, parent, value: 0, people: 0, group: row.path[0]});
+      nodes.get(id).people += row.people;
+      parent = id;
+    });
+    nodes.get(parent).value += Math.max(row.people, floor);
+  }
+  const all = [...nodes.values()];
+  const groups = [...new Set(rows.map(d => d.path[0]))];
+  const palette = ["#bd93f9","#8be9fd","#50fa7b","#ffb86c","#ff79c6","#f1fa8c","#ff5555","#f8f8f2"];
+  const data = [{
+    type: "treemap",
+    ids: [...nodes.keys()],
+    labels: all.map(d => d.label),
+    parents: all.map(d => d.parent),
+    values: all.map(d => d.value),
+    branchvalues: "remainder",
+    sort: true,
+    marker: {colors: all.map(d => d.parent ? palette[groups.indexOf(d.group) % palette.length] : "#CCCECF"), line: {color: "#282a36", width: 1.5}},
+    customdata: all.map(d => [count(d.people), pct(d.people / total)]),
+    texttemplate: "%{label}<br>%{customdata[1]}",
+    hovertemplate: "<b>%{label}</b><br>%{customdata[0]} people (%{customdata[1]})<extra></extra>",
+    textfont: {color: "#282a36"},
+    tiling: {pad: 1},
+    pathbar: {visible: true, thickness: 26}
+  }];
+  const host = html`<div style="width:100%"></div>`;
+  const draw = () => {
+    if (!host.clientWidth) return;
+    // Fill the rest of the window, leaving room for the note and citation
+    const top = host.getBoundingClientRect().top + window.scrollY;
+    const height = Math.max(320, window.innerHeight - top - 110);
+    Plotly.react(host, data, {
+      width: host.clientWidth, height,
+      margin: {t: 30, r: 0, b: 0, l: 0},
+      paper_bgcolor: "rgba(0,0,0,0)"
+    }, {displayModeBar: false});
+  };
+  const observer = new ResizeObserver(() => requestAnimationFrame(draw));
+  observer.observe(host);
+  window.addEventListener("resize", draw);
+  invalidation.then(() => {
+    observer.disconnect();
+    window.removeEventListener("resize", draw);
+    Plotly.purge(host);
+  });
+  return html`<div>
+    ${host}
+    <small>Click a tile to zoom in and use the path bar to go back. The smallest tiles are enlarged so they stay visible.</small>
+  </div>`;
+}
+
+cite = () => html`<p style="font-size:.75rem;opacity:.75;margin:8px 0 0">Source: 2024 American Community Survey. Steven Ruggles, Sarah Flood, Matthew Sobek, Daniel Backman, Grace Cooper, Julia A. Rivera Drew, Stephanie Richards, Renae Rodgers, Jonathan Schroeder, and Kari C.W. Williams. <i>IPUMS USA: Version 16.0</i> [dataset]. Minneapolis, MN: IPUMS, 2025. <a href="https://doi.org/10.18128/D010.V16.0">https://doi.org/10.18128/D010.V16.0</a></p>`
+
+table = (rows, label) => Inputs.table(rows, {
+  columns: ["name", "people", "share"],
+  header: {name: label, people: "People", share: "Share"},
+  format: {people: count, share: pct},
+  width: {name: "50%"}, rows: 18, select: false
+})
+
+function show(rows, view, label, selected, invalidation) {
+  if (!rows.length) return html`<p>No records for ${selected} at this degree level. Choose “All levels” or another level.</p>`;
+  const total = d3.sum(rows, d => d.people);
+  return html`<div>
+    <p class="lead-line"><b>${selected}</b>: ${count(total)} people. The largest share is ${rows[0].name} (${pct(rows[0].share)}).</p>
+    ${view === "Treemap" ? treemap(rows, selected, invalidation) : table(rows, label)}
+    ${cite()}
+  </div>`;
+}
+```
