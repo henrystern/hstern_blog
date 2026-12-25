@@ -1,5 +1,5 @@
 ---
-title: "What jobs come to mind?"
+title: "Educations and occupations"
 date: 2026-12-23
 categories: ["javascript", "econ", "vibecoded"]
 description: "A tool for exploring the labour outcomes of undergraduate majors and degree levels."
@@ -56,9 +56,10 @@ show(occRows, occView, "Degree", occ, invalidation)
 # Representative careers
 
 ## {.sidebar}
- 
+
 ```{ojs}
-viewof repMajor = picker(repMajors, "Economics")
+viewof repType = Inputs.radio(new Map([["Specific major","m"],["General major","g"]]), {label: "Search by", value: "m"})
+viewof repMajor = picker(repMajors, repType === "m" ? "Economics" : "Social Sciences")
 viewof repLevel = Inputs.select(levels, {label: "Degree level"})
 viewof repComp = Inputs.radio(new Map([["Entire population","all"],["A specific degree level","only"],["A minimum degree level","min"]]), {label: "Compare with", value: "all"})
 viewof repCompLevel = Inputs.select(repOrder, {label: "Comparison level", value: "Bachelor's degree"})
@@ -89,27 +90,48 @@ repChosen()
 ```{ojs}
 //| output: false
 repDegrees = levels.slice(1)
- 
+
 // Lowest to highest
 repOrder = ["No high school diploma", "High school diploma", "Some college", "Associate's degree", ...repDegrees]
- 
+
 repCompDegrees = repComp === "all" ? repOrder
   : repComp === "only" ? [repCompLevel]
   : repOrder.slice(repOrder.indexOf(repCompLevel))
- 
-repCompLabel = repComp === "all" ? "everyone else"
-  : repComp === "only" ? `others whose highest level is: ${repCompLevel}`
-  : `others with at least this level: ${repCompLevel}`
- 
+
+// Wording for the summary sentence
+// A block with return, because Quarto dashboards drop the parentheses around a bare object
+repLevelWords = {
+  return {
+    "All levels": "a bachelor’s degree or higher",
+    "Bachelor's degree": "a bachelor’s degree",
+    "Master's degree": "a master’s degree",
+    "Professional degree beyond a bachelor's degree": "a professional degree",
+    "Doctoral degree": "a doctorate"
+  };
+}
+
+repCompLabel = {
+  if (repComp === "all" || (repComp === "min" && repCompLevel === repOrder[0])) return "the rest of the population";
+  const specific = {
+    "No high school diploma": "people who did not finish high school",
+    "High school diploma": "people whose education stopped at a high school diploma",
+    "Some college": "people who attended some college without earning a degree"
+  };
+  const words = {"High school diploma": "a high school diploma", "Some college": "some college", "Associate's degree": "an associate’s degree", ...repLevelWords};
+  // A doctorate is the highest level, so "at least" and "only" mean the same
+  if (repComp === "min" && repCompLevel !== "Doctoral degree") return `other people with at least ${words[repCompLevel]}`;
+  return `other ${specific[repCompLevel] || `people whose highest degree is ${words[repCompLevel]}`}`;
+}
+
 // The level menu only applies to the last two choices
 {
   (viewof repCompLevel).style.display = repComp === "all" ? "none" : "";
 }
- 
-repMajors = db.query(`SELECT DISTINCT m AS v FROM edu
+
+repMajors = db.query(`SELECT DISTINCT ${repType} AS v FROM edu
   WHERE deg IN (${repDegrees.map(() => "?").join(", ")}) ORDER BY v`, repDegrees)
   .then(r => Array.from(r, d => d.v))
- 
+
 // Every qualifying major and career pair, best score first within each major
 repAll = {
   const chosen = repLevel === "All levels" ? repDegrees : [repLevel];
@@ -119,7 +141,7 @@ repAll = {
   const inComp = `deg IN (${list(repCompDegrees)})`;
   const result = await db.query(`
     WITH s AS (
-      SELECT "Degree" AS deg, "Undergraduate major" AS m, "Occupation" AS o,
+      SELECT "Degree" AS deg, "${repType === "g" ? "Undergraduate major general" : "Undergraduate major"}" AS m, "Occupation" AS o,
              "Category 1" AS c1, "Count" AS n FROM raw),
     picked AS (
       SELECT m, o, any_value(c1) AS c1, sum(n) AS people,
@@ -144,9 +166,7 @@ repAll = {
     ORDER BY major, score DESC`);
   return Array.from(result, d => ({...d}));
 }
- 
-repTop = repAll.filter((d, i) => i === 0 || d.major !== repAll[i - 1].major)
- 
+
 repTable = (rows, withMajor) => Inputs.table(rows, {
   columns: [...(withMajor ? ["major"] : []), "career", "score", "share", "other", "people"],
   header: {major: "Major", career: "Career", score: "Representativeness",
@@ -155,13 +175,26 @@ repTable = (rows, withMajor) => Inputs.table(rows, {
   width: withMajor ? {major: "24%", career: "30%"} : {career: "40%"},
   rows: 15, select: false
 })
- 
+
 function repChosen() {
   const rows = repAll.filter(d => d.major === repMajor);
-  if (!rows.length) return html`<p>No career meets the cutoff for ${repMajor} at this degree level.</p>`;
+  const who = repType === "m"
+    ? html`<span><b>${repMajor}</b> majors</span>`
+    : html`<span>people with a major in the <b>${repMajor}</b> group</span>`;
+  const level = html`<b>${repLevelWords[repLevel]}</b>`;
+  const others = html`<b>${repCompLabel}</b>`;
+  if (!rows.length) return html`<p>For ${who} with ${level}, no occupation can be ranked against ${others}. None meets the size cutoff and also appears in the comparison group.</p>`;
+
   const top = rows[0];
+  const times = d3.format(",.1f")(top.score);
+  const how = times === "1.0" ? html`about as likely to work in it as ${others}`
+    : top.score > 1 ? html`<b>${times} times</b> as likely to work in it as ${others}`
+    : html`only <b>${times} times</b> as likely to work in it as ${others}`;
+  const share = top.share < 0.1 ? `although only ${pct(top.share)} of them do`
+    : `and ${pct(top.share)} of them do`;
+
   return html`<div>
-    <p><b>${top.career}</b> is the most representative career for majors in <b>${repMajor}</b> with degree level <b>${repLevel}</b>: ${d3.format(",.1f")(top.score)} times as common as among ${repCompLabel}, ${pct(top.share)} of graduates with this major and degree level work in this occupation.</p>
+    <p>The most representative occupation for ${who} with ${level} is <b>${top.career}</b>. They are ${how}, ${share}.</p>
     ${repTable(rows, false)}
     ${cite()}
   </div>`;
